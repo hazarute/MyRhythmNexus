@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from datetime import timedelta
 
@@ -9,6 +9,12 @@ from sqlalchemy.orm import selectinload
 
 from backend.api.deps import get_db, get_current_user
 from backend.core.security import verify_password, create_access_token, hash_password
+from backend.core.login_limiter import (
+    BLOCKED_MESSAGE,
+    is_login_blocked,
+    record_login_failure,
+    reset_login,
+)
 from backend.models.user import User, Role
 from backend.schemas.token import Token
 from backend.schemas.user import UserCreate, UserRead
@@ -59,6 +65,7 @@ async def register(
 
 @router.post("/login/access-token", response_model=Token)
 async def login_access_token(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: AsyncSession = Depends(get_db),
 ):
@@ -66,11 +73,16 @@ async def login_access_token(
         select(User).where(User.email == form_data.username, User.is_active == True)
     )
     user = result.scalar()
+    # Buradan sayaca kadar await yok: eşzamanlı istekler sınırı aşamaz.
+    if is_login_blocked(request, form_data.username):
+        raise HTTPException(status_code=429, detail=BLOCKED_MESSAGE)
     if not user or not verify_password(form_data.password, str(user.password_hash)):
+        record_login_failure(request, form_data.username)
         raise HTTPException(
             status_code=400,
             detail="Incorrect email or password",
         )
+    reset_login(request, form_data.username)
     access_token = create_access_token(
         data={"sub": user.id},
         expires_delta=timedelta(minutes=getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 60)),

@@ -19,6 +19,12 @@ from backend.core.security import (
     create_access_token,
 )
 from backend.core.config import settings
+from backend.core.login_limiter import (
+    BLOCKED_MESSAGE,
+    is_login_blocked,
+    record_login_failure,
+    reset_login,
+)
 from jose import jwt, JWTError
 
 logger = logging.getLogger(__name__)
@@ -64,6 +70,8 @@ async def get_current_user_optional(
         
         result = await db.execute(select(User).where(User.id == user_id))
         user = result.scalar_one_or_none()
+        if not user or not user.is_active:
+            return None
         return user
     except Exception as e:
         logger.debug(f"Token validation error: {e}")
@@ -108,6 +116,12 @@ async def get_current_user(
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Kullanıcı bulunamadı"
+            )
+        
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Hesabınız deaktif edilmiştir"
             )
         
         return user
@@ -166,6 +180,18 @@ async def login_post(
         user = result.scalar_one_or_none()
         logger.info(f"User lookup result: {'found' if user else 'not found'} for email={email}")
         
+        # Buradan sayaca kadar await yok: eşzamanlı istekler sınırı aşamaz.
+        if is_login_blocked(request, email):
+            return templates.TemplateResponse(
+                "login.html",
+                {
+                    "request": request,
+                    "error": BLOCKED_MESSAGE,
+                    "email": email,
+                    "page_title": "Giriş Yap"
+                }
+            )
+        
         password_ok = False
         if user:
             try:
@@ -175,8 +201,7 @@ async def login_post(
 
         if not user or not password_ok:
             logger.info(f"Login failed for {email}: user_found={bool(user)}, password_ok={password_ok}")
-            # Return template with diagnostic headers so browser network tab shows reason
-            headers = {"X-Login-Status": "failed", "X-Login-UserFound": str(bool(user)), "X-Login-PasswordOK": str(password_ok)}
+            record_login_failure(request, email)
             return templates.TemplateResponse(
                 "login.html",
                 {
@@ -184,8 +209,7 @@ async def login_post(
                     "error": "Geçersiz email veya şifre",
                     "email": email,
                     "page_title": "Giriş Yap"
-                },
-                headers=headers
+                }
             )
         
         is_active = bool(user.is_active) if user.is_active is not None else False
@@ -199,6 +223,7 @@ async def login_post(
                 }
             )
         
+        reset_login(request, email)
         access_token_expires = timedelta(
             minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
         )
@@ -207,8 +232,7 @@ async def login_post(
             expires_delta=access_token_expires
         )
         
-        # Add visible header so browser network tab can detect redirect from server
-        response = RedirectResponse(url="/web/dashboard", status_code=302, headers={"X-Login-Redirect": "true"})
+        response = RedirectResponse(url="/web/dashboard", status_code=302)
         response.set_cookie(
             key="access_token",
             value=access_token,

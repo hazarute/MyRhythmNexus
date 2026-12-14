@@ -23,3 +23,8 @@ Son güncelleme: 2026-03-03
 
 ## Sonraki Net Görev
 **Test envanteri temizliği**: stale/legacy test varsayımlarını güncel davranışla hizalama.
+
+## 14.12.2026 bakım notu
+- Erişim, hesap ve oturum ayarları güncellendi (iki aşama).
+- `ENVIRONMENT` varsayılanı artık `production`; yerelde geliştirirken `.env`'e `ENVIRONMENT=development` eklenir.
+- `.env` dosyaları depoda takip edilmiyor; yeni kurulumda `.env.example`'dan oluşturulur.

@@ -11,6 +11,8 @@ from backend.core.database import get_db
 from backend.models.user import User
 from backend.schemas.token import TokenPayload
 
+STAFF_ROLES = {"ADMIN", "INSTRUCTOR"}
+
 # OAuth2 scheme for token extraction
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -47,6 +49,16 @@ async def get_current_user(
             detail="Invalid authentication credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+async def require_staff(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if not any(role.role_name in STAFF_ROLES for role in current_user.roles):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işlem için yetkiniz yok.",
+        )
+    return current_user
 
 async def get_current_active_admin(
     current_user: User = Depends(get_current_user),

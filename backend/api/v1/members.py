@@ -6,12 +6,19 @@ from sqlalchemy.orm import selectinload
 from datetime import datetime, timedelta
 from backend.core.time_utils import get_turkey_time
 
-from backend.api.deps import get_db, get_current_active_admin
+from backend.api.deps import get_db, get_current_active_admin, require_staff, STAFF_ROLES
 from backend.core.security import hash_password
 from backend.models.user import User, Role
 from backend.schemas.user import UserCreate, UserRead, UserUpdate
 
 router = APIRouter()
+
+def ensure_can_modify(target: User, actor: User) -> None:
+    """Başka bir personelin kaydını yalnız yönetici değiştirebilir."""
+    if target.id == actor.id or any(role.role_name == "ADMIN" for role in actor.roles):
+        return
+    if any(role.role_name in STAFF_ROLES for role in target.roles):
+        raise HTTPException(status_code=403, detail="Bu işlem için yetkiniz yok.")
 
 @router.get("/pending", response_model=List[UserRead])
 async def list_pending_members(
@@ -127,11 +134,13 @@ async def get_member(
 async def update_member(
     user_id: str,
     user_in: UserUpdate,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff)
 ):
     user = await db.get(User, user_id, options=[selectinload(User.roles)])
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    ensure_can_modify(user, current_user)
         
     update_data = user_in.model_dump(exclude_unset=True)
     if "password" in update_data and update_data["password"]:
@@ -157,11 +166,13 @@ async def update_member(
 @router.delete("/{user_id}")
 async def delete_member(
     user_id: str,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff)
 ):
     user = await db.get(User, user_id, options=[selectinload(User.roles)])
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    ensure_can_modify(user, current_user)
     
     try:
         # Use the model's hard_delete method for proper separation of concerns

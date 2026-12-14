@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
 from sqlalchemy.orm import selectinload
 
-from backend.api.deps import get_db
+from backend.api.deps import get_db, get_current_active_admin, require_staff
 from backend.core.security import hash_password
 from backend.models.user import User, Role, Instructor, UserRole
 from backend.schemas.user import UserCreate, UserRead, UserUpdate
@@ -47,7 +47,7 @@ async def list_staff(
     users = result.scalars().all()
     return users
 
-@router.post("/", response_model=UserRead)
+@router.post("/", response_model=UserRead, dependencies=[Depends(get_current_active_admin)])
 async def create_staff(
     user_in: UserCreate,
     role_name: str = "INSTRUCTOR", # Default to INSTRUCTOR, can be ADMIN
@@ -118,9 +118,14 @@ async def list_instructors(
 async def update_staff(
     staff_id: str,
     user_in: UserUpdate,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff)
 ):
     """Update a staff member"""
+    is_admin = any(role.role_name == "ADMIN" for role in current_user.roles)
+    if not is_admin and staff_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Bu işlem için yetkiniz yok.")
+
     # Get the staff member
     query = select(User).where(User.id == staff_id)
     result = await db.execute(query)
@@ -132,6 +137,10 @@ async def update_staff(
             detail="Staff member not found.",
         )
     
+    # Masaüstü formu aktiflik alanını değişmese de gönderir; yalnız değişiklik yönetici ister
+    if not is_admin and user_in.is_active is not None and user_in.is_active != user.is_active:
+        raise HTTPException(status_code=403, detail="Bu işlem için yetkiniz yok.")
+
     # Check if new email is already used by another user
     if user_in.email and user_in.email != user.email:
         email_query = select(User).where(User.email == user_in.email)
@@ -164,7 +173,7 @@ async def update_staff(
     await db.execute(select(User).where(User.id == staff_id).options(selectinload(User.roles)))
     return user
 
-@router.delete("/{staff_id}")
+@router.delete("/{staff_id}", dependencies=[Depends(get_current_active_admin)])
 async def delete_staff(
     staff_id: str,
     db: AsyncSession = Depends(get_db)

@@ -45,11 +45,11 @@ create_env_file() {
         print_warning ".env file not found. Creating template..."
 
         cat > .env << EOF
-# Database
-DATABASE_URL=postgresql+asyncpg://postgres:postgres123@db:5432/myrhythmnexus
+# Database (DATABASE_URL docker-compose.yml içinde bu paroladan oluşturulur)
+POSTGRES_PASSWORD=
 
 # Security - CHANGE THIS IN PRODUCTION!
-SECRET_KEY=your-production-secret-key-change-this-very-long-random-string
+SECRET_KEY=
 
 # CORS Origins - Add your production domain
 CORS_ORIGINS=["https://yourdomain.com", "http://localhost:3000"]
@@ -59,10 +59,15 @@ ENVIRONMENT=production
 
 # Admin User
 FIRST_SUPERUSER=admin@example.com
-FIRST_SUPERUSER_PASSWORD=admin123
+FIRST_SUPERUSER_PASSWORD=
 EOF
 
         print_warning "Please edit .env file with your production settings before running again!"
+        exit 1
+    fi
+
+    if ! grep -qE "^SECRET_KEY=[\"']?[^\"'[:space:]]" .env; then
+        print_error "SECRET_KEY is empty in .env. Set it before deploying."
         exit 1
     fi
 }

@@ -1,3 +1,4 @@
+import logging
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,8 @@ from backend.core.security import hash_password
 from backend.models.user import User, Role
 from backend.schemas.user import UserCreate, UserRead, UserUpdate
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
 
 def ensure_can_modify(target: User, actor: User) -> None:
@@ -18,6 +21,11 @@ def ensure_can_modify(target: User, actor: User) -> None:
     if target.id == actor.id or any(role.role_name == "ADMIN" for role in actor.roles):
         return
     if any(role.role_name in STAFF_ROLES for role in target.roles):
+        raise HTTPException(status_code=403, detail="Bu işlem için yetkiniz yok.")
+
+def ensure_not_own_account(target: User, actor: User) -> None:
+    """Kendi hesabını silmek veya aktifliğini değiştirmek yönetici ister."""
+    if target.id == actor.id and not any(role.role_name == "ADMIN" for role in actor.roles):
         raise HTTPException(status_code=403, detail="Bu işlem için yetkiniz yok.")
 
 @router.get("/pending", response_model=List[UserRead])
@@ -143,6 +151,9 @@ async def update_member(
     ensure_can_modify(user, current_user)
         
     update_data = user_in.model_dump(exclude_unset=True)
+    # Masaüstü formu değişmeyen aktiflik değerini de gönderir; yalnız değişiklik denetlenir
+    if "is_active" in update_data and update_data["is_active"] != user.is_active:
+        ensure_not_own_account(user, current_user)
     if "password" in update_data and update_data["password"]:
         hashed_password = hash_password(update_data["password"])
         del update_data["password"]
@@ -173,6 +184,7 @@ async def delete_member(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     ensure_can_modify(user, current_user)
+    ensure_not_own_account(user, current_user)
     
     try:
         # Use the model's hard_delete method for proper separation of concerns
@@ -181,6 +193,7 @@ async def delete_member(
         
         return {"message": "Member deleted successfully"}
     
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Delete failed: {str(e)}")
+        logger.exception("Member delete failed")
+        raise HTTPException(status_code=500, detail="Silme işlemi başarısız")

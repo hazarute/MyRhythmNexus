@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     FIRST_SUPERUSER_PASSWORD: Optional[str] = None
 
     # Environment
-    ENVIRONMENT: str = "development"  # development, staging, production
+    ENVIRONMENT: str = "production"  # development, staging, production
 
     # Timezone
     TIMEZONE: str = "Europe/Istanbul"  # Turkey timezone for all operations

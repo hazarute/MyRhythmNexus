@@ -1,3 +1,4 @@
+import logging
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +24,8 @@ from backend.schemas.service import (
     ServicePackageRead,
     ServicePackageUpdate,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -67,9 +70,10 @@ async def delete_category(category_id: int, db: AsyncSession = Depends(get_db)):
             status_code=400, 
             detail="Bu kategori silinemez. İlişkili kayıtlar mevcut."
         )
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Delete failed")
+        raise HTTPException(status_code=500, detail="Silme işlemi başarısız")
 
 # --- Offerings ---
 @router.get("/offerings", response_model=List[ServiceOfferingRead])
@@ -112,9 +116,10 @@ async def delete_offering(offering_id: str, db: AsyncSession = Depends(get_db)):
             status_code=400, 
             detail="Bu hizmet silinemez. İlişkili kayıtlar mevcut."
         )
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Delete failed")
+        raise HTTPException(status_code=500, detail="Silme işlemi başarısız")
 
 # --- Plans ---
 @router.get("/plans", response_model=List[PlanDefinitionRead])
@@ -157,9 +162,10 @@ async def delete_plan(plan_id: str, db: AsyncSession = Depends(get_db)):
             status_code=400, 
             detail="Bu plan silinemez. İlişkili kayıtlar mevcut."
         )
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Delete failed")
+        raise HTTPException(status_code=500, detail="Silme işlemi başarısız")
 
 # --- Packages ---
 @router.get("/packages", response_model=List[ServicePackageRead])
@@ -283,6 +289,7 @@ async def delete_package(package_id: str, db: AsyncSession = Depends(get_db)):
             status_code=400, 
             detail="Bu paket kullanımda olduğu için silinemez. (Bağlı abonelikler mevcut)"
         )
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Delete failed")
+        raise HTTPException(status_code=500, detail="Silme işlemi başarısız")

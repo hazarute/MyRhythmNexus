@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta, datetime, timezone
 import zoneinfo
 from typing import List, Optional, cast
@@ -36,6 +37,8 @@ from backend.schemas.sales import (
 )
 from backend.core.date_utils import calculate_end_date
 from backend.core.time_utils import get_turkey_time, convert_to_turkey_time
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -481,12 +484,12 @@ async def create_subscription_with_events(
         error_str = str(e.orig) if hasattr(e, 'orig') and e.orig else str(e)
         if "numeric field overflow" in error_str:
             raise HTTPException(status_code=400, detail="Ödeme tutarı çok yüksek. Lütfen daha küçük bir tutar giriniz.")
-        raise HTTPException(status_code=400, detail=f"Veritabanı hatası: {error_str}")
-    except Exception as e:
+        logger.exception("Subscription commit failed")
+        raise HTTPException(status_code=400, detail="Veritabanı hatası. Lütfen tekrar deneyin.")
+    except Exception:
         await db.rollback()
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=400, detail=f"Beklenmeyen hata: {str(e)}")
+        logger.exception("Subscription commit failed")
+        raise HTTPException(status_code=400, detail="Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.")
     
     # Re-fetch with relationships
     query = (

@@ -4,7 +4,7 @@ FastAPI + SQLAlchemy AsyncSession
 """
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -194,45 +194,3 @@ async def measurements(
                 "page_title": "Vücut Ölçümleri"
             }
         )
-
-@router.get("/debug/measurements", response_class=JSONResponse)
-async def debug_measurements(
-    request: Request,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Debug endpoint: dönen ölçüm seanslarını JSON olarak verir (giriş yapmış kullanıcı için)."""
-    try:
-        result = await db.execute(
-            select(MeasurementSession).options(
-                selectinload(MeasurementSession.measurement_values).selectinload(MeasurementValue.measurement_type)
-            ).where(
-                MeasurementSession.member_user_id == current_user.id
-            ).order_by(MeasurementSession.session_date.desc())
-        )
-        measurement_sessions = result.scalars().all()
-
-        sessions = []
-        for s in measurement_sessions:
-            vals = []
-            for mv in s.measurement_values:
-                try:
-                    v = float(mv.value)
-                except Exception:
-                    v = str(mv.value)
-                vals.append({
-                    "type_name": mv.measurement_type.type_name,
-                    "unit": mv.measurement_type.unit,
-                    "value": v,
-                })
-            sessions.append({
-                "id": s.id,
-                "session_date": s.session_date.isoformat() if s.session_date else None,
-                "values": vals,
-            })
-
-        return JSONResponse({"count": len(sessions), "sessions": sessions[:20]})
-
-    except Exception as e:
-        logger.error(f"Debug measurements error: {e}")
-        return JSONResponse({"error": "debug error", "detail": str(e)}, status_code=500)

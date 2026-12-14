@@ -296,6 +296,33 @@ async def test_instructor_updates_self_and_member(client, ids):
         assert response.json()["first_name"] == "Degisti"
 
 
+async def test_instructor_cannot_delete_or_deactivate_self_via_members(client, db_session, ids):
+    headers = auth(ids["instructor"])
+    url = f"/api/v1/members/{ids['instructor']}"
+    active = select(User.is_active).where(User.id == ids["instructor"])
+
+    for payload in ({"is_active": False}, {"is_active": None}):
+        response = await client.put(url, json=payload, headers=headers)
+        assert response.status_code == 403
+    response = await client.delete(url, headers=headers)
+    assert response.status_code == 403
+    assert await value(db_session, active) is True
+
+    # Değişmeyen aktiflik değeri reddedilmez.
+    response = await client.put(
+        url, json={"first_name": "Degisti", "is_active": True}, headers=headers
+    )
+    assert response.status_code == 200, response.text
+
+
+async def test_admin_deletes_own_record_via_members(client, ids):
+    headers = auth(ids["admin"])
+    url = f"/api/v1/members/{ids['admin']}"
+
+    response = await client.delete(url, headers=headers)
+    assert response.status_code == 200, response.text
+
+
 async def test_admin_creates_staff(client, ids):
     response = await client.post(
         "/api/v1/staff/", json=new_staff("yeni@example.com"), headers=auth(ids["admin"])

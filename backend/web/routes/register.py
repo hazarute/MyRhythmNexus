@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from jose import jwt, JWTError
+from pydantic import ValidationError
 import re
 import logging
 
@@ -39,6 +40,7 @@ from backend.core.config import settings
 from backend.core.database import get_db
 from backend.core.security import hash_password
 from backend.models.user import User, Role
+from backend.schemas.user import email_adapter
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 templates = Jinja2Templates(directory="backend/web/templates")
@@ -82,6 +84,15 @@ async def web_register(
         return templates.TemplateResponse(
             "register.html",
             {"request": request, "error": "Şifre en az 8 karakter olmalıdır", "form": form_values, "errors": {"password": "Şifre en az 8 karakter olmalıdır"}}
+        )
+
+    # Programlama arayüzündeki e-posta kuralı
+    try:
+        email = email_adapter.validate_python(email)
+    except ValidationError:
+        return templates.TemplateResponse(
+            "register.html",
+            {"request": request, "error": "Geçerli bir e-posta adresi girin", "form": form_values, "errors": {"email": "Geçerli bir e-posta adresi girin"}}
         )
 
     # Check if user already exists by email (case-insensitive)

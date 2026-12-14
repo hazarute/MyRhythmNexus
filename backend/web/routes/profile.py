@@ -12,6 +12,7 @@ import logging
 from backend.core.database import get_db
 from backend.models.user import User
 from backend.core.security import hash_password, verify_password
+from backend.schemas.user import normalize_phone
 from .auth import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,22 @@ async def update_profile(
         first_name = str(form_data.get("first_name", "")).strip()
         last_name = str(form_data.get("last_name", "")).strip()
         phone_number = str(form_data.get("phone_number", "")).strip()
+        
+        # Programlama arayüzündeki telefon kuralı; geçmezse hiçbir alan kaydedilmez
+        if phone_number:
+            try:
+                phone_number = normalize_phone(phone_number)
+            except ValueError:
+                return templates.TemplateResponse(
+                    "profile.html",
+                    {
+                        "request": request,
+                        "user": current_user,
+                        "current_user": current_user,
+                        "error": "Telefon numarası geçersiz",
+                        "page_title": "Profilim"
+                    }
+                )
         
         if first_name:
             current_user.first_name = first_name

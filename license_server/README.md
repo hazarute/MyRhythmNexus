@@ -109,8 +109,9 @@ uvicorn main:app --reload --port 8000
 ```
 
 ### API Endpoints
-*   `POST /api/v1/license/create`: Yeni lisans oluştur (Admin).
 *   `POST /api/v1/license/validate`: Lisans kontrolü ve Token üretimi (Client).
+
+Müşteri ve lisans yönetimi `scripts/` altındaki scriptlerle yapılır (bkz. `docs/Scripts.md`).
 
 ## ⚖️ Lisans (License)
 

@@ -76,10 +76,8 @@ Sistem, simetrik olmayan şifreleme kullanır.
 
 ## 5. API Referansı
 
-### Admin Endpoints
-*   `POST /api/v1/customers/`: Yeni müşteri oluştur.
-*   `POST /api/v1/licenses/`: Yeni lisans oluştur.
-*   `GET /api/v1/licenses/`: Tüm lisansları listele.
+### Yönetim
+Müşteri ve lisans yönetimi `license_server/scripts/` altındaki scriptlerle yapılır (bkz. `Scripts.md`).
 
 ### Client Endpoints
 *   `POST /api/v1/license/validate`

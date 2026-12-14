@@ -1,8 +1,7 @@
-from fastapi import FastAPI, Depends, HTTPException, status, Request
+from fastapi import FastAPI, Depends, Request
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 import jwt
-from typing import List
 
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -26,33 +25,6 @@ limiter = Limiter(key_func=get_remote_address)
 app = FastAPI(title=settings.PROJECT_NAME)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-
-# --- Admin Endpoints ---
-
-@app.post("/api/v1/customers/", response_model=schemas.Customer)
-def create_customer(customer: schemas.CustomerCreate, db: Session = Depends(database.get_db)):
-    db_customer = models.Customer(**customer.model_dump())
-    db.add(db_customer)
-    db.commit()
-    db.refresh(db_customer)
-    return db_customer
-
-@app.post("/api/v1/licenses/", response_model=schemas.License)
-def create_license(license: schemas.LicenseCreate, db: Session = Depends(database.get_db)):
-    # Check if license key exists
-    existing = db.query(models.License).filter(models.License.license_key == license.license_key).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="License key already exists")
-    
-    db_license = models.License(**license.model_dump())
-    db.add(db_license)
-    db.commit()
-    db.refresh(db_license)
-    return db_license
-
-@app.get("/api/v1/licenses/", response_model=List[schemas.License])
-def list_licenses(skip: int = 0, limit: int = 100, db: Session = Depends(database.get_db)):
-    return db.query(models.License).offset(skip).limit(limit).all()
 
 # --- Client Endpoints ---
 

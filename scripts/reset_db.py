@@ -49,6 +49,10 @@ async def reset_database():
         print(f"Current environment: {settings.ENVIRONMENT}")
         sys.exit(1)
 
+    if not settings.FIRST_SUPERUSER_PASSWORD:
+        print("❌ ERROR: FIRST_SUPERUSER_PASSWORD is not set. Nothing was changed.")
+        sys.exit(1)
+
     print("🔄 Starting database reset...")
     print(f"Database URL: {settings.DATABASE_URL}")
     print("⚠️  WARNING: This will delete ALL data!")

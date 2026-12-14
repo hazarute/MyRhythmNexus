@@ -1,5 +1,6 @@
 from sqlalchemy import select
 from sqlalchemy.exc import ProgrammingError, OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.database import SessionLocal
 from backend.core.config import settings
 from backend.core.security import hash_password
@@ -9,6 +10,42 @@ import asyncio
 import os
 from alembic.config import Config
 from alembic import command
+
+async def ensure_superuser(db: AsyncSession) -> bool:
+    """İlk yönetici hesabını açar; hesap oluşturduysa True döner."""
+    result = await db.execute(select(User).where(User.email == settings.FIRST_SUPERUSER))
+    if result.scalar_one_or_none():
+        print(f"Superuser already exists: {settings.FIRST_SUPERUSER}")
+        return False
+
+    password = settings.FIRST_SUPERUSER_PASSWORD
+    if not password or password == "admin123":
+        print("WARNING: Superuser not created. Set FIRST_SUPERUSER_PASSWORD to a new password.")
+        return False
+
+    result = await db.execute(select(Role).where(Role.role_name == "ADMIN"))
+    admin_role = result.scalar_one()
+
+    user = User(
+        email=settings.FIRST_SUPERUSER,
+        first_name="Admin",
+        last_name="User",
+        password_hash=hash_password(password),
+        is_active=True,
+    )
+    user.roles.append(admin_role)
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+
+    # 3. Create Instructor Profile for Admin
+    instructor = Instructor(user_id=user.id, bio="System Admin")
+    db.add(instructor)
+    await db.commit()
+
+    print(f"Superuser created: {settings.FIRST_SUPERUSER}")
+    return True
+
 
 async def init_db():
     async with SessionLocal() as db:
@@ -38,35 +75,7 @@ async def init_db():
         await db.commit()
         
         # 2. Create Superuser
-        result = await db.execute(select(User).where(User.email == settings.FIRST_SUPERUSER))
-        user = result.scalar_one_or_none()
-        
-        if not user:
-            user = User(
-                email=settings.FIRST_SUPERUSER,
-                first_name="Admin",
-                last_name="User",
-                password_hash=hash_password(settings.FIRST_SUPERUSER_PASSWORD),
-                is_active=True,
-            )
-            
-            # Re-fetch role to ensure it's attached to session
-            result = await db.execute(select(Role).where(Role.role_name == "ADMIN"))
-            admin_role = result.scalar_one()
-            
-            user.roles.append(admin_role)
-            db.add(user)
-            await db.commit()
-            await db.refresh(user)
-            
-            # 3. Create Instructor Profile for Admin
-            instructor = Instructor(user_id=user.id, bio="System Admin")
-            db.add(instructor)
-            await db.commit()
-            
-            print(f"Superuser created: {settings.FIRST_SUPERUSER}")
-        else:
-            print(f"Superuser already exists: {settings.FIRST_SUPERUSER}")
+        await ensure_superuser(db)
         
         # 4. Initialize Measurement Types
         measurement_types_data = [

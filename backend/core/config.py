@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     # Admin user
     FIRST_SUPERUSER: str = "admin@example.com"
-    FIRST_SUPERUSER_PASSWORD: str = "admin123"
+    FIRST_SUPERUSER_PASSWORD: Optional[str] = None
 
     # Environment
     ENVIRONMENT: str = "development"  # development, staging, production

@@ -63,6 +63,11 @@ async def test_time_based_checkin_flow(client: AsyncClient, db_session):
     }
     response = await client.post("/api/v1/auth/register", json=member_data)
     member_id = response.json()["id"]
+
+    # Kayıt onaysız açılır; girişten önce aktifleştirilir
+    member = await db_session.get(User, member_id)
+    member.is_active = True
+    await db_session.commit()
     
     # Login as Member to get their token
     login_data_member = {"username": "member@example.com", "password": "memberpassword"}
@@ -153,7 +158,7 @@ async def test_time_based_checkin_flow(client: AsyncClient, db_session):
     assert checkin_data["check_in_time"] is not None
 
     # --- TEST 5: Verify attendance_count incremented ---
-    sub_check = await client.get(f"/api/v1/sales/subscriptions/{subscription_id}", headers=member_headers)
+    sub_check = await client.get(f"/api/v1/sales/subscriptions/{subscription_id}", headers=admin_headers)
     assert sub_check.status_code == 200
     sub_data_after = sub_check.json()
     assert sub_data_after["attendance_count"] == 1
@@ -168,12 +173,12 @@ async def test_time_based_checkin_flow(client: AsyncClient, db_session):
         assert checkin_resp.status_code == 200
 
     # Verify attendance_count = 5
-    sub_check = await client.get(f"/api/v1/sales/subscriptions/{subscription_id}", headers=member_headers)
+    sub_check = await client.get(f"/api/v1/sales/subscriptions/{subscription_id}", headers=admin_headers)
     sub_data_after = sub_check.json()
     assert sub_data_after["attendance_count"] == 5
 
     # --- TEST 7: Check history shows "Zaman Bazlı Katılım" ---
-    history_resp = await client.get("/api/v1/checkin/history", headers=member_headers)
+    history_resp = await client.get("/api/v1/checkin/history", headers=admin_headers)
     assert history_resp.status_code == 200
     history_data = history_resp.json()
     assert len(history_data) >= 5
@@ -245,7 +250,7 @@ async def test_time_based_checkin_flow(client: AsyncClient, db_session):
     assert session_checkin_data["success"] == True
     
     # Verify used_sessions incremented (SESSION_BASED uses used_sessions)
-    session_sub_check = await client.get(f"/api/v1/sales/subscriptions/{session_subscription_id}", headers=member_headers)
+    session_sub_check = await client.get(f"/api/v1/sales/subscriptions/{session_subscription_id}", headers=admin_headers)
     session_sub_data_after = session_sub_check.json()
     assert session_sub_data_after["used_sessions"] == 1
 

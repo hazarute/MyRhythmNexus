@@ -35,7 +35,7 @@ async def register(
         last_name=user_in.last_name,
         phone_number=user_in.phone_number,
         password_hash=hash_password(user_in.password),
-        is_active=user_in.is_active,
+        is_active=False,  # hesabı personel onaylar
     )
     
     # Assign MEMBER role by default
